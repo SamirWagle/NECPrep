@@ -82,12 +82,17 @@ crons = [
 
 [env.production]
 name = "necprep-api"
+# Keep the registered Google redirect URI reachable alongside the first-party API.
+workers_dev = true
+routes = [
+  { pattern = "lisensepreparation.samirwagle.com.np/api/*", zone_name = "samirwagle.com.np" }
+]
 
 [env.production.vars]
 ENVIRONMENT = "production"
 # Must be the real deployed frontend origin. Leaving localhost here would set
 # a CORS policy that blocks the actual app.
-APP_ORIGIN = "https://necprep.pages.dev"
+APP_ORIGIN = "https://lisensepreparation.samirwagle.com.np"
 ANSWER_RETENTION_DAYS = "90"
 
 [[env.production.d1_databases]]

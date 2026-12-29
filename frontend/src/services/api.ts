@@ -84,7 +84,11 @@ export type * from '../../../worker/src/shared/types.ts';
  * Trailing slashes stripped once, here, so every call site can concatenate a
  * leading-slash path without producing a double slash that some proxies 404.
  */
-const API_BASE: string = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+// Keep session cookies first-party on the production host with the Worker route.
+const configuredBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+const API_BASE = configuredBase && globalThis.location?.origin === 'https://lisensepreparation.samirwagle.com.np'
+  ? globalThis.location.origin
+  : configuredBase;
 
 /**
  * Whether a backend is configured for this build.

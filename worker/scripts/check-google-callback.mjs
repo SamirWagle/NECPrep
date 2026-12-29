@@ -12,7 +12,25 @@ url.search = new URLSearchParams({
   future: 'ignored',
 });
 
-const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+const origin = 'https://lisensepreparation.samirwagle.com.np';
+const options = { redirect: 'manual', signal: AbortSignal.timeout(10000) };
+const redirect = await fetch(url, options);
+assert.equal(redirect.status, 302);
+const target = new URL(redirect.headers.get('location'));
+assert.equal(target.origin, origin);
+assert.equal(target.pathname, url.pathname);
+for (const key of ['code', 'state', 'iss']) {
+  assert.equal(target.searchParams.get(key), url.searchParams.get(key));
+}
+const response = await fetch(target, options);
 assert.equal(response.status, 400);
 assert.equal((await response.json()).error?.code, 'OAUTH_STATE_INVALID');
-console.log('Google callback accepted provider metadata and rejected unissued state.');
+
+const session = await fetch(new URL('/api/auth/session', origin), {
+  ...options, headers: { Origin: origin },
+});
+assert.equal(session.status, 200);
+assert.equal(session.headers.get('access-control-allow-origin'), origin);
+assert.equal(session.headers.get('access-control-allow-credentials'), 'true');
+assert.match(session.headers.get('content-type'), /application\/json/);
+console.log('First-party session route and Google callback passed.');
