@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 
 import { createWorld, expectFailure, measure } from './harness.ts';
 import {
+  googleCallback,
+  googleStart,
+  resolveSession,
   login,
   logout,
   signup,
@@ -298,5 +301,37 @@ test('a corrupt stored hash reads as a wrong password, never as a crash', async 
     const result = await verifyPassword('anything', stored, 10_000);
     assert.equal(result.valid, false, `stored=${String(stored)}`);
     assert.equal(result.needsRehash, false);
+  }
+});
+
+test('Google signs up a new user and returns the same account on the next login', async () => {
+  const world = createWorld();
+  try {
+    const signIn = async () => {
+      const ctx = anonContext(world);
+      ctx.config = {
+        ...ctx.config,
+        isProduction: true,
+        google: { clientId: 'test', clientSecret: 'test', redirectUri: 'https://api.test/api/auth/google/callback' },
+      };
+      const start = await googleStart(ctx, null);
+      const state = new URL(start.body.location).searchParams.get('state');
+      assert.ok(state);
+      const result = await googleCallback(ctx, { state, code: 'test' }, async (_url, init) => ({
+        ok: true,
+        status: 200,
+        json: async () => init?.method === 'POST'
+          ? { access_token: 'test' }
+          : { sub: 'google-user', email: 'google@example.org', email_verified: true },
+      }));
+      assert.equal(result.body.location, ctx.config.appOrigin + '/app');
+      const session = await resolveSession(ctx, cookieSessionId(ctx));
+      assert.equal(session.auth?.user.isAnonymous, false);
+      assert.equal(session.auth?.user.email, 'google@example.org');
+      return session.auth.user.id;
+    };
+    assert.equal(await signIn(), await signIn());
+  } finally {
+    world.close();
   }
 });

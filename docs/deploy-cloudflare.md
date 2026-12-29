@@ -131,11 +131,12 @@ CORS and the OAuth redirect, so it must be the exact origin your frontend is
 served from, **with no trailing slash**:
 
 - `[vars]` → `APP_ORIGIN` — leave as `http://localhost:5173` for local dev
-- `[env.production.vars]` → `APP_ORIGIN` — replace
-  `REPLACE_WITH_FRONTEND_ORIGIN` with the real one, e.g.
-  `https://necprep.pages.dev` or your custom domain
-
-You will know this value after step 5, so it is fine to come back to it.
+- Production uses `https://lisensepreparation.samirwagle.com.np`. Keep the
+  Worker route for `/api/*`, `APP_ORIGIN`, the frontend host in
+  `frontend/src/services/api.ts` and the live probe in sync. This keeps
+  HttpOnly session cookies first-party, including in Brave.
+- Keep the registered Google redirect on workers.dev. The Worker forwards
+  validated callback fields to the app host before creating the session.
 
 ### 3c. Google sign-in — optional, skip to step 4 if you do not want it
 
@@ -300,7 +301,7 @@ HTTP 400 with `OAUTH_STATE_INVALID` confirms provider metadata passed validation
 A failed probe marks the release job failed. It does not roll back the deployment.
 
 Set the Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`
-for the target account (Workers Scripts Edit). Never use a personal Wrangler
+for the target account (Workers Scripts Edit, plus Zone Read and Workers Routes Edit scoped to `samirwagle.com.np`). Never use a personal Wrangler
 login token in CI. Apply required D1 migrations separately before release.
 Frontend Pages deployment remains separate.
 
@@ -430,16 +431,10 @@ accident, so confirm the URL is in the bundle before you call it done:
 grep -rl "workers.dev" dist/assets/ | head -1    # should print one .js file
 ```
 
-Now go back to **step 3b** and set `APP_ORIGIN` in
-`[env.production.vars]` to this Pages URL, then redeploy the Worker:
-
-```bash
-cd worker
-npx wrangler deploy --env production
-```
-
-The two have to agree: the Worker's CORS policy names the frontend origin, and
-the frontend names the Worker URL.
+On the production custom domain, the client uses its own origin for all API
+calls when a backend is configured. Verify `POST /api/auth/anonymous`, reload,
+and confirm `GET /api/auth/session` returns the same guest. A deployment on
+workers.dev alone cannot provide a first-party cookie to this domain.
 
 ---
 

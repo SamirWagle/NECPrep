@@ -98,21 +98,25 @@ app.use('/api/*', async (c, next) => {
   await next();
 });
 
-/** CORS for the configured app origin only. No wildcard, ever. */
+/** Keep the original Pages client restricted to its existing workers.dev API. */
 app.use('/api/*', async (c, next) => {
   const config = loadConfig(c.env);
   const origin = c.req.header('origin');
+  const allowedOrigin = config.isProduction && origin === 'https://necprep.pages.dev' &&
+    new URL(c.req.url).hostname === 'necprep-api.waglesameer5.workers.dev'
+    ? origin
+    : config.appOrigin;
 
   if (c.req.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
-      headers: corsHeaders(origin, config.appOrigin),
+      headers: corsHeaders(origin, allowedOrigin),
     });
   }
 
   await next();
 
-  for (const [name, value] of Object.entries(corsHeaders(origin, config.appOrigin))) {
+  for (const [name, value] of Object.entries(corsHeaders(origin, allowedOrigin))) {
     c.res.headers.set(name, value);
   }
 });
@@ -299,7 +303,20 @@ app.get('/api/auth/google/start', async (c) => {
 
 app.get('/api/auth/google/callback', async (c) => {
   const ctx = c.get('ctx');
-  const input = readGoogleCallback(new URL(c.req.url).searchParams);
+  const url = new URL(c.req.url);
+  const input = readGoogleCallback(url.searchParams);
+  // Google still returns to workers.dev. Finish on the app host so the browser
+  // sends its guest session and stores the resulting host-only login cookie.
+  if (ctx.config.isProduction && url.origin !== ctx.config.appOrigin && ctx.config.google &&
+      url.origin === new URL(ctx.config.google.redirectUri).origin) {
+    const target = new URL('/api/auth/google/callback', ctx.config.appOrigin);
+    target.searchParams.set('code', input.code);
+    target.searchParams.set('state', input.state);
+    if (input.iss) target.searchParams.set('iss', input.iss);
+    c.header('Cache-Control', 'no-store');
+    c.header('Referrer-Policy', 'no-referrer');
+    return c.redirect(target.href, 302);
+  }
   return send(ctx, await auth.googleCallback(ctx, input, globalThis.fetch as never));
 });
 
