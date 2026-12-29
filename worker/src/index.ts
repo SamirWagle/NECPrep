@@ -32,7 +32,7 @@ import * as mock from './handlers/mock.ts';
 import * as practice from './handlers/practice.ts';
 import * as progress from './handlers/progress.ts';
 import * as moderation from './handlers/moderation.ts';
-import { pathId, queryObject, readJsonBody, validate } from './middleware/validate.ts';
+import { pathId, queryObject, readGoogleCallback, readJsonBody, validate } from './middleware/validate.ts';
 import {
   adminPublishSchema,
   adminQueueQuerySchema,
@@ -40,7 +40,6 @@ import {
   auditQuerySchema,
   bookmarkSetSchema,
   chapterQuestionsQuerySchema,
-  googleCallbackSchema,
   historyQuerySchema,
   loginSchema,
   mockStartSchema,
@@ -300,7 +299,7 @@ app.get('/api/auth/google/start', async (c) => {
 
 app.get('/api/auth/google/callback', async (c) => {
   const ctx = c.get('ctx');
-  const input = validate(googleCallbackSchema, queryObject(new URL(c.req.url)));
+  const input = readGoogleCallback(new URL(c.req.url).searchParams);
   return send(ctx, await auth.googleCallback(ctx, input, globalThis.fetch as never));
 });
 

@@ -10,6 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { readGoogleCallback } from '../middleware/validate.ts';
 import { safeParse } from '../validation/parse.ts';
 import {
   adminPublishSchema,
@@ -24,6 +25,22 @@ import {
   srsReviewSchema,
   MAX_MOCK_ANSWERS,
 } from '../validation/schemas.ts';
+
+test('Google callback ignores provider metadata and validates sign-in fields', () => {
+  const query = 'code=4%2Fabc&state=state_123';
+  const iss = 'https://accounts.google.com';
+  const parse = (value: string) => readGoogleCallback(new URLSearchParams(value));
+  assert.equal(parse(query).code, '4/abc');
+  assert.deepEqual(
+    parse(`${query}&iss=${iss}&scope=openid+email+profile&authuser=0&prompt=none&future=1`),
+    { code: '4/abc', state: 'state_123', iss },
+  );
+  for (const suffix of ['iss=https://example.org', 'code=b', 'state=b', 'iss=x&iss=' + iss, 'error=denied']) {
+    assert.throws(() => parse(`${query}&${suffix}`), /request body is invalid/);
+  }
+  assert.throws(() => parse('state=abc'), /request body is invalid/);
+  assert.throws(() => parse('code=abc'), /request body is invalid/);
+});
 
 test('an unknown field is an error, not something to strip or keep', () => {
   const result = safeParse(mockSubmitSchema, {
