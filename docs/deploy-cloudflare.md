@@ -293,6 +293,19 @@ npx wrangler secret list --env production
 
 ## 4. Deploy the Worker
 
+GitHub Actions tests the Worker on pull requests and pushes to `main`.
+After all three checks pass on a push to `main`, Actions deploys the production
+Worker and probes the Google callback with an unissued state. The expected
+HTTP 400 with `OAUTH_STATE_INVALID` confirms provider metadata passed validation.
+A failed probe marks the release job failed. It does not roll back the deployment.
+
+Set the Actions variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`
+for the target account (Workers Scripts Edit). Never use a personal Wrangler
+login token in CI. Apply required D1 migrations separately before release.
+Frontend Pages deployment remains separate.
+
+For a manual deployment from a tested checkout of `main`:
+
 ```bash
 cd worker
 npx wrangler deploy --env production

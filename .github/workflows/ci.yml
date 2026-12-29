@@ -9,11 +9,10 @@ on:
   push:
     branches: [main]
 
-# A new push to the same branch makes the previous run's answer irrelevant.
-# Cancelling it returns the runner and gets the new answer sooner.
+# Cancel superseded PR checks, but never interrupt a production rollout.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -130,3 +129,53 @@ jobs:
             git --no-pager diff -- src/data/bookChapters.generated.ts
             exit 1
           fi
+
+  worker:
+    name: Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx wrangler deploy --env production --dry-run
+
+  deploy-worker:
+    name: Deploy and verify Worker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [question-bank, frontend, worker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - name: Deploy production
+        run: npx wrangler deploy --env production --message "GitHub ${{ github.sha }}"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Verify live Google callback
+        # The previous version may still serve traffic during propagation.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if node scripts/check-google-callback.mjs; then exit 0; fi
+            sleep 5
+          done
+          node scripts/check-google-callback.mjs
