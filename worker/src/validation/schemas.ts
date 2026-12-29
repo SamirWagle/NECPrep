@@ -150,6 +150,7 @@ export const upgradeAnonymousSchema = z.strictObject({
 export const googleCallbackSchema = z.strictObject({
   code: z.string({ error: 'Expected a string.' }).min(1).max(2048),
   state: token(64),
+  iss: z.literal('https://accounts.google.com').optional(),
 });
 
 // --- Content ----------------------------------------------------------------

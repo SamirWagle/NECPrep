@@ -16,7 +16,7 @@
 import { ApiException } from '../shared/errors.ts';
 import { safeParse } from '../validation/parse.ts';
 import type { Schema } from '../validation/parse.ts';
-import { MAX_BODY_BYTES } from '../validation/schemas.ts';
+import { googleCallbackSchema, MAX_BODY_BYTES } from '../validation/schemas.ts';
 
 function badRequest(issues: Record<string, string>): never {
   throw new ApiException('BAD_REQUEST', 'The request body is invalid.', {
@@ -29,6 +29,19 @@ export function validate<T>(schema: Schema<T>, raw: unknown): T {
   const result = safeParse(schema, raw);
   if (!result.success) badRequest(result.error.issues);
   return result.data;
+}
+
+// Google can add response parameters. Only parse fields used for sign-in.
+export function readGoogleCallback(params: URLSearchParams) {
+  for (const key of ['code', 'state', 'iss']) {
+    if (params.getAll(key).length > 1) badRequest({ [key]: 'Duplicate field.' });
+  }
+  if (params.has('error')) badRequest({ error: 'Google sign-in failed.' });
+  return validate(googleCallbackSchema, {
+    code: params.get('code'),
+    state: params.get('state'),
+    iss: params.get('iss') ?? undefined,
+  });
 }
 
 export interface BodyRequest {
